@@ -1,8 +1,11 @@
 import { TranslationRef } from './translation-ref';
-import { LocaleData } from './types';
+import { PluralRef } from './plural-ref';
+import { LocalizedRef } from './localized-ref';
+import { LocaleData, TranslateOptions } from './types';
 import { detectCasePattern, applyCasePattern } from './private/case-utils';
 import { isStructuredKey, getNestedValue, setNestedValue } from './private/key-utils';
-import { getLocaleChain, normalizeLocale } from './private/locale-utils';
+import { getLocaleChain } from './private/locale-utils';
+import { selectPluralForm } from './private/plural-utils';
 import { getLocale } from '@agape/locale';
 
 /**
@@ -28,14 +31,14 @@ export class Translator {
    *
    * @param locale - The locale to define the translation for
    * @param token - The token (phrase or structured key) to translate
-   * @param value - The translation value
+   * @param value - The translation value (string, function, PluralRef, or LocalizedRef)
    */
-  define(locale: string, token: string, value: unknown): void {
+  define(locale: string, token: string, value: string | (() => string) | PluralRef | LocalizedRef | Record<string, any>): void {
     const localeData = this.getOrCreateLocaleData(locale);
 
     if (isStructuredKey(token)) {
       // Handle structured keys
-      if (typeof value === 'object' && value !== null) {
+      if (typeof value === 'object' && value !== null && !(value instanceof PluralRef) && !(value instanceof LocalizedRef)) {
         // Replace the entire node
         setNestedValue(localeData.keys, token, value, false);
       } else {
@@ -44,7 +47,7 @@ export class Translator {
       }
     } else {
       // Handle phrases
-      localeData.phrases.set(token, value as string | (() => string));
+      localeData.phrases.set(token, value as string | (() => string) | PluralRef | LocalizedRef);
     }
   }
 
@@ -54,31 +57,31 @@ export class Translator {
    * @param locale - The locale to load translations for
    * @param data - The translation data
    */
-  load(locale: string, data: Record<string, unknown>): void;
+  load(locale: string, data: Record<string, any>): void;
 
   /**
    * Loads translations for multiple locales.
    *
    * @param data - Multi-locale translation data
    */
-  load(data: Record<string, Record<string, unknown>>): void;
+  load(data: Record<string, Record<string, any>>): void;
 
-  load(localeOrData: string | Record<string, Record<string, unknown>>, data?: Record<string, unknown>): void {
+  load(localeOrData: string | Record<string, Record<string, any>>, data?: Record<string, any>): void {
     if (typeof localeOrData === 'string' && arguments.length === 2) {
       // Single locale form
       const locale = localeOrData;
       const localeData = data;
-
+      
       for (const [token, value] of Object.entries(localeData || {})) {
-        this.define(locale, token, value);
+        this.define(locale, token, value as string | (() => string) | PluralRef | LocalizedRef);
       }
     } else {
       // Multi-locale form
-      const multiLocaleData = localeOrData as Record<string, Record<string, unknown>>;
-
+      const multiLocaleData = localeOrData as Record<string, Record<string, any>>;
+      
       for (const [locale, localeData] of Object.entries(multiLocaleData)) {
         for (const [token, value] of Object.entries(localeData)) {
-          this.define(locale, token, value);
+          this.define(locale, token, value as string | (() => string) | PluralRef | LocalizedRef);
         }
       }
     }
@@ -87,25 +90,100 @@ export class Translator {
   /**
    * Translates a token to the specified locale.
    *
-   * @param token - The token to translate (string or TranslationRef)
-   * @param locale - Optional locale. If not provided, uses current locale
+   * @param token - The token to translate (string, TranslationRef, PluralRef, or LocalizedRef)
+   * @param options - Translation options (locale and quantity)
    * @returns The translated string, or undefined for missing structured keys
    */
-  translate(token: string | TranslationRef, locale?: string): string | undefined {
-    const tokenString = typeof token === 'string' ? token : token.token;
-    const normalizedLocale = locale ?? getLocale();
+  translate(
+    token: string | TranslationRef | PluralRef | LocalizedRef, 
+    options?: TranslateOptions
+  ): string | undefined {
+    options = options || {};
+
+    // Handle different token types
+    if (typeof token === 'string') {
+      return this.translateString(token, options);
+    } else if (token instanceof TranslationRef) {
+      return this.translateString(token.token, options);
+    } else if (token instanceof PluralRef) {
+      return this.translatePluralRef(token, options);
+    } else if (token instanceof LocalizedRef) {
+      return this.translateLocalizedRef(token, options);
+    }
+
+    return undefined;
+  }
+
+  /**
+   * Translates a string token using the registry lookup.
+   */
+  private translateString(token: string, options: TranslateOptions): string | undefined {
+    const normalizedLocale = options.locale ?? getLocale();
     const localeChain = getLocaleChain(normalizedLocale);
 
     // Try each locale in the fallback chain
     for (const currentLocale of localeChain) {
-      const result = this.translateInLocale(tokenString, currentLocale);
+      const result = this.translateInLocale(token, currentLocale, options);
       if (result !== undefined) {
         return result;
       }
     }
 
     // If not found anywhere, return undefined for structured keys, token for phrases
-    return isStructuredKey(tokenString) ? undefined : tokenString;
+    return isStructuredKey(token) ? undefined : token;
+  }
+
+  /**
+   * Translates a PluralRef using quantity resolution.
+   */
+  private translatePluralRef(pluralRef: PluralRef, options: TranslateOptions): string | undefined {
+    const normalizedLocale = options.locale ?? getLocale();
+    const quantity = options.quantity ?? 1; // Default to singular form
+
+    const result = selectPluralForm(pluralRef.forms, quantity, normalizedLocale);
+    return result;
+  }
+
+  /**
+   * Translates a LocalizedRef using only its internal locale definitions.
+   */
+  private translateLocalizedRef(localizedRef: LocalizedRef, options: TranslateOptions): string | undefined {
+    const normalizedLocale = options.locale ?? getLocale();
+    
+    // Try to get the translation for the requested locale
+    let value = localizedRef.getLocale(normalizedLocale);
+    
+    // If not found, try locale fallback (strip region codes)
+    if (value === undefined) {
+      const baseLocale = normalizedLocale.split('-')[0];
+      if (baseLocale !== normalizedLocale) {
+        value = localizedRef.getLocale(baseLocale);
+      }
+    }
+    
+    // If still not found, try the first available locale
+    if (value === undefined) {
+      const availableLocales = localizedRef.getAvailableLocales();
+      if (availableLocales.length > 0) {
+        value = localizedRef.getLocale(availableLocales[0]);
+      }
+    }
+    
+    if (value === undefined) {
+      return undefined;
+    }
+    
+    // Handle different value types
+    if (typeof value === 'string') {
+      return value;
+    } else if (typeof value === 'function') {
+      return value();
+    } else if (value instanceof PluralRef) {
+      // Recursively resolve nested PluralRef
+      return this.translatePluralRef(value, options);
+    }
+    
+    return undefined;
   }
 
   /**
@@ -113,24 +191,25 @@ export class Translator {
    *
    * @param token - The token to translate
    * @param locale - The locale to search in
+   * @param options - Translation options for PluralRef resolution
    * @returns The translated string, or undefined if not found
    */
-  private translateInLocale(token: string, locale: string): string | undefined {
+  private translateInLocale(token: string, locale: string, options?: TranslateOptions): string | undefined {
     // Check phrases first
-    const phraseResult = this.translatePhrase(token, locale);
+    const phraseResult = this.translatePhrase(token, locale, options);
     if (phraseResult !== undefined) {
       return phraseResult;
     }
 
     // Check structured keys
-    const keyResult = this.translateStructuredKey(token, locale);
+    const keyResult = this.translateStructuredKey(token, locale, options);
     if (keyResult !== undefined) {
       return keyResult;
     }
 
     // If not found in this translator, try parent
     if (this.parent) {
-      return this.parent.translateInLocale(token, locale);
+      return this.parent.translateInLocale(token, locale, options);
     }
 
     return undefined;
@@ -141,9 +220,10 @@ export class Translator {
    *
    * @param token - The phrase token
    * @param locale - The locale to search in
+   * @param options - Translation options for PluralRef resolution
    * @returns The translated phrase, or undefined if not found
    */
-  private translatePhrase(token: string, locale: string): string | undefined {
+  private translatePhrase(token: string, locale: string, options?: TranslateOptions): string | undefined {
     const localeData = this.locales.get(locale);
     if (!localeData) {
       return undefined;
@@ -152,22 +232,42 @@ export class Translator {
     // Try exact case match first
     const translation = localeData.phrases.get(token);
     if (translation !== undefined) {
-      return typeof translation === 'function' ? translation() : translation;
+      return this.resolveTranslationValue(translation, options);
     }
 
     // Try lowercase fallback
     const lowercaseToken = token.toLowerCase();
     const lowercaseTranslation = localeData.phrases.get(lowercaseToken);
     if (lowercaseTranslation !== undefined) {
-      const translatedText = typeof lowercaseTranslation === 'function'
-        ? lowercaseTranslation()
-        : lowercaseTranslation;
-
-      // Apply the case pattern from the original token
-      const casePattern = detectCasePattern(token);
-      return applyCasePattern(translatedText, casePattern);
+      const translatedText = this.resolveTranslationValue(lowercaseTranslation, options);
+      if (translatedText !== undefined) {
+        // Apply the case pattern from the original token
+        const casePattern = detectCasePattern(token);
+        return applyCasePattern(translatedText, casePattern);
+      }
     }
 
+    return undefined;
+  }
+
+  /**
+   * Resolves a translation value (string, function, PluralRef, LocalizedRef, or object) to a string.
+   */
+  private resolveTranslationValue(value: any, options?: TranslateOptions): string | undefined {
+    if (typeof value === 'string') {
+      return value;
+    } else if (typeof value === 'function') {
+      return value();
+    } else if (value instanceof PluralRef) {
+      const quantity = options?.quantity ?? 1; // Default to singular form
+      const locale = options?.locale ?? getLocale();
+      return selectPluralForm(value.forms, quantity, locale);
+    } else if (value instanceof LocalizedRef) {
+      return this.translateLocalizedRef(value, options || {});
+    } else if (typeof value === 'object' && value !== null) {
+      // Handle plain objects by converting to string
+      return String(value);
+    }
     return undefined;
   }
 
@@ -176,9 +276,10 @@ export class Translator {
    *
    * @param token - The structured key token
    * @param locale - The locale to search in
+   * @param options - Translation options for PluralRef resolution
    * @returns The translated value, or undefined if not found
    */
-  private translateStructuredKey(token: string, locale: string): string | undefined {
+  private translateStructuredKey(token: string, locale: string, options?: TranslateOptions): string | undefined {
     const localeData = this.locales.get(locale);
     if (!localeData) {
       return undefined;
@@ -186,7 +287,7 @@ export class Translator {
 
     const value = getNestedValue(localeData.keys, token);
     if (value !== undefined) {
-      return typeof value === 'function' ? value() : String(value);
+      return this.resolveTranslationValue(value, options);
     }
 
     return undefined;

@@ -1,6 +1,6 @@
 import { detectCasePattern, applyCasePattern } from './private/case-utils';
 import { isStructuredKey, getNestedValue, setNestedValue } from './private/key-utils';
-import { getLocaleChain, normalizeLocale } from './private/locale-utils';
+import { getLocaleChain } from './private/locale-utils';
 
 describe('case-utils', () => {
   describe('detectCasePattern', () => {
@@ -133,16 +133,4 @@ describe('locale-utils', () => {
     });
   });
 
-  describe('normalizeLocale', () => {
-    it('should return provided locale', () => {
-      expect(normalizeLocale('es-US')).toBe('es-US');
-    });
-
-    it('should fallback to current locale when undefined', () => {
-      // This will use the system locale or previously set locale
-      const result = normalizeLocale();
-      expect(typeof result).toBe('string');
-      expect(result.length).toBeGreaterThan(0);
-    });
-  });
 });
