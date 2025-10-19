@@ -1,349 +1,148 @@
-# 🕊️ Build Plan: `@agape/i18n`
+# 🧩 Build Plan: Pluralization and Localization Support in `@agape/i18n`
 
-**Purpose:**  
-Provide a universal, declarative, and hierarchical translation system for Agape applications and libraries, featuring type-safe translation definitions, dynamic locale fallback, and developer-friendly helpers for both runtime and metadata use.
-
----
-
-## 🧩 1. Core Goals
-
-* Provide a **simple, extensible** i18n system for Node, Angular, and React.
-* Support **hierarchical translators** with parent-child relationships.
-* Allow **locale fallback** (`es-US` → `es` → `root`).
-* Distinguish **phrases** (flat strings) from **structured keys** (nested paths).
-* Provide `.define()` and `.load()` for translation registration (no separate `.ingest()`).
-* Offer both declarative (`t\`...\``) and programmatic (`translate()`) APIs.
-* Maintain predictable fallback and overwrite semantics.
+## 🏗️ Objective
+Extend the i18n system with **pluralization** and **localization** support by introducing:
+- A new `pluralized()` factory and `PluralRef` class for quantity-based translations.
+- A new `localized()` factory and `LocalizedRef` class for per-locale, inline translations.
+- A refactored `translate()` method that accepts an `options` argument and correctly resolves `PluralRef` and `LocalizedRef` instances.
+- CLDR-compatible plural category resolution per locale.
 
 ---
 
-## 🧱 2. Core Classes
-
-### **Translator**
-
-Responsible for managing translations, locale resolution, and inheritance.
-
-#### **Constructor**
-```ts
-constructor(parent?: Translator | null)
-```
-
-* `parent` — optional parent translator.
-  * If omitted → uses global root translator (`i18n`).
-  * If `null` → isolated translator (no parent).
-
-#### **Internal Structure**
-```ts
-interface LocaleData {
-  phrases: Record<string, string | (() => string)>;
-  keys: Record<string, any>; // Nested tree of structured translations
-}
-
-private map: Map<string, LocaleData>;
-private parent?: Translator | null;
-```
+## 1️⃣ Create `PluralRef` Class
+- Add a new class named `PluralRef`.
+- Represents pluralized translation references.
+- Contains:
+  - A `type` property (`'plural'`).
+  - A `forms` property holding up to six plural categories (`zero`, `one`, `two`, `few`, `many`, `other`).
+- Instances are immutable.
+- Used internally to distinguish pluralized tokens during translation.
 
 ---
 
-## 🧩 3. Data Model & Separation Rules
-
-### Two Independent Namespaces per Locale
-
-| Namespace   | Stores                                        | Example                              |
-| ----------- | --------------------------------------------- | ------------------------------------ |
-| **phrases** | Single words or natural phrases               | `boyfriend → novio`, `page → página` |
-| **keys**    | Structured tokens (dot-separated identifiers) | `page.header.title → Encabezado`     |
-
-These namespaces are **completely separate**, allowing:
-
-```ts
-i18n.define('es', 'page', 'página');
-i18n.define('es', 'page.header.title', 'Encabezado');
-```
-
-Both are valid and coexist.
+## 2️⃣ Create `pluralized()` Factory
+- Add a new exported factory function named `pluralized()`.
+- Accepts an object defining plural forms (one or more of the six CLDR categories).
+- Returns a `PluralRef` instance.
+- Used when defining pluralizable tokens via `i18n.define()` or metadata decorators like `@Noun()`.
 
 ---
 
-## ⚙️ 4. `.define()` Behavior
-
-### Signature
-
-```ts
-define(locale: string, token: string, value: any): void
-```
-
-### Logic
-
-| Case                                                     | Behavior                           | Affects   |
-| -------------------------------------------------------- | ---------------------------------- | --------- |
-| Phrase (`token` not structured, `value` string/function) | Assign to `phrases[token]`         | `phrases` |
-| Structured key (`token` dotted) with object value        | Replace target node                | `keys`    |
-| Structured key (`token` dotted) with primitive value     | Merge at depth (preserve siblings) | `keys`    |
-
-### Example
-
-```ts
-translator.define('es', 'page', 'página'); // phrase
-translator.define('es', 'page.header', { headerText: 'Encabezado', subText: 'Subtexto' }); // replaces node
-translator.define('es', 'page.header.buttonText', 'Guardar'); // merges
-```
-
-### Internal Rules
-
-```ts
-// Replace entire object if assigning an object directly to a path
-define('page.header', { buttonText: '...' });
-// Merge shallowly if assigning a primitive deeper down
-define('page.header.buttonText', '...');
-```
+## 3️⃣ Create `LocalizedRef` Class
+- Add a new class named `LocalizedRef`.
+- Represents per-locale translation definitions for a single token or phrase.
+- Contains:
+  - A `type` property (`'localized'`).
+  - A `locales` property: a record of locale codes (`'en'`, `'es'`, `'fr'`, etc.) mapped to their translations.
+  - Each locale entry may contain:
+    - A **string** (simple translation)
+    - A **function** which returns a translated string
+    - A **PluralRef**
+- Instances are immutable.
+- Used to represent localized text stored directly in model metadata or inline code, without needing registration in the translator registry.
 
 ---
 
-## 🧱 5. `.load()` — Translation Loader (Overloaded)
-
-### Signatures
-
-```ts
-// Single-locale form
-load(locale: string, data: Record<string, any>): void;
-
-// Multi-locale form
-load(data: Record<string, Record<string, any>>): void;
-```
-
-### Behavior
-
-- When called with **two arguments**:
-  - Loads translations for a **single locale**.
-  - Calls `.define()` for each key in the given locale’s dictionary.
-- When called with **one argument**:
-  - Treats the argument as a **multi-locale map**.
-  - Iterates through its entries and loads each locale recursively.
-  - **Locales are merged** if already defined.
-  - **Dictionary keys/tokens are overwritten** when redefined.
-
-### Implementation Notes
-
-- Internal detection uses:
+## 4️⃣ Create `localized()` Factory
+- Add a new exported factory function named `localized()`.
+- Accepts a record of locales mapping to their translations.
   ```ts
-  if (typeof arguments[0] === 'string' && arguments.length === 2)
-    // single locale
-  else
-    // multi-locale
+  localized({
+    en: pluralized({ one: 'user', other: 'users' }),
+    es: pluralized({ one: 'usuario', other: 'usuarios' }),
+  });
   ```
-- The logic of `.define()` and merge/replace rules remain identical across both forms.
-
-### Example
-
-```ts
-// Single locale
-i18n.load('es', {
-  months: { '01': 'Enero', '02': 'Febrero' },
-  page: { header: { title: 'Encabezado' } },
-});
-
-// Multiple locales
-i18n.load({
-  en: { greeting: { morning: 'Good morning' } },
-  es: { greeting: { morning: 'Buenos días' } },
-});
-```
-
-### ✅ The Verid™
-
-| Concern | Decision |
-|----------|-----------|
-| Should there be a separate `.ingest()`? | ❌ No — merged into `.load()` |
-| `.load()` call signatures | ✅ Overloaded: `(locale, data)` and `(data)` |
-| Behavior difference | ✅ Auto-detects based on argument count/type |
-| Locale merging | ✅ Locales are merged when reloaded |
-| Dictionary overwrites | ✅ Keys/tokens are overwritten when redefined |
+- Returns a `LocalizedRef` instance.
+- Each locale entry may include:
+  - A string
+  - A `TranslationRef`
+  - A `PluralRef`
+- Allows defining fully localized metadata directly at the model or field level.
 
 ---
 
-## 🧩 6. Lookup & Translation Logic
-
-### `.translate(token: string | TranslationRef, locale?: string): string | undefined`
-
-#### Steps:
-1. Normalize locale → `locale ?? getLocale()` (import getLocale() from @agape/locale)
-2. Lookup order: `locale` → language → root)
-3. For each locale tier:
-  - Check `phrases` for exact match (case-sensitive)
-  - Check `phrases` again with lowercase version (if not found)
-  - If lowercase match found, apply case preservation rules (see below)
-  - Check `keys` by walking the path (`a.b.c`)
-  - If not found, recurse into parent translator chain
-4. If still missing:
-  - If **structured key**, return `undefined`
-  - If **phrase**, return the token text
-
-#### **Structured Key Detection**
-A structured key is defined as a continuous dot-separated identifier chain **without spaces**:
-```regex
-/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/
-```
-Any string not matching this is treated as a phrase (even if it contains punctuation or sentences).
+## 5️⃣ Update Translator Definition Handling
+- Allow `i18n.define()` to store `PluralRef` instances alongside strings and functions
+- The translator registry should store the supported types:
+  - `string`
+  - `translation function`
+  - `PluralRef`
 
 ---
 
-## 🧩 7. Nested Object Storage
-
-Dotted tokens correspond to deep object paths in `keys`:
-```ts
-{
-  page: {
-    header: {
-      title: 'Encabezado',
-      subText: 'Subtexto'
-    }
-  }
-}
-```
-
-Both of these definitions are equivalent:
-```ts
-define('es', 'page.header', { title: 'Encabezado' });
-define('es', 'page.header.title', 'Encabezado');
-```
-
-Objects assigned to a path **replace** that node.  
-Primitives assigned deeper down **merge** at that depth.
+## 6️⃣ Refactor `translate()` Signature
+- Change from `translate(key, locale?)` to `translate(key, options?)`.
+- `options` must support:
+  - `locale` (optional string)
+  - `quantity` (optional number or one of the six plural categories as strings)
+- Ensure the function can handle plain strings, `TranslationRef`s, `PluralRef`s, and `LocalizedRef`s transparently.
+- Maintain recursion: `i18n.translate()` should automatically resolve nested refs (e.g., a `LocalizedRef` containing `PluralRef`s).
 
 ---
 
-## 🧩 8. Hierarchical Translator Chain
-
-```
-root (i18n)
-  ↳ appTranslator
-      ↳ pageTranslator
-```
-
-When translating, traversal follows:
-```
-locale → language → root
-within each: self → parent → ancestor
-```
-
-Total lookup sequence for `pageTranslator.translate('token', 'es-US')`:
-```
-page(es-US) → app(es-US) → root(es-US)
-page(es) → app(es) → root(es)
-page(root) → app(root) → root(root)
-```
+## 7️⃣ Implement Quantity Resolution Logic
+- If `quantity` is **not provided**, default to the singular (`one`) form.
+- If `quantity` is a **string**, it must be one of the six CLDR plural categories:
+  - `zero`, `one`, `two`, `few`, `many`, `other`
+- If `quantity` is a **number**, resolve it into a plural category using locale-specific pluralization rules.
 
 ---
 
-## 🧩 9. Tagged Template Function
-
-### **t``**
-Creates declarative translation references.
-```ts
-@Label(t`Email Address`)
-@Field
-email: string;
-```
-Returns:
-```ts
-{ token: 'Email Address', source: 'Email Address' }
-```
-The translator can later resolve it using `.translate(ref)`.
-
----
-
-## 🧩 10. Capitalization and Case Sensitivity Rules
-
-### Core Principle
-Translations are **case-sensitive**, but fallback lookup allows matching lowercase versions if an exact match is not found.
-
-### Lookup Order
-1. Search for **exact case** match of the phrase.
-2. If not found, search for **lowercase** version of the phrase.
-3. If lowercase match found, apply **case pattern** from source to the translated result.
-4. If still not found, return the original source phrase.
-
-### Case Pattern Application
-| Source Case | Example Input | Result Example |
-|--------------|----------------|----------------|
-| **All lowercase** | `boyfriend` | → `novio` |
-| **Title case** | `Boyfriend` | → `Novio` |
-| **All uppercase** | `BOYFRIEND` | → `NOVIO` |
-| **Irregular/mixed** | `fIrSt NaMe` | → `nombre` |
-
-### Example Multi-word Case Handling
-| Source | Stored Translation | Output |
-|---------|--------------------|---------|
-| `"First Name"` | `{ "first name": "nombre" }` | `"Nombre"` |
-| `"FIRST NAME"` | `{ "first name": "nombre" }` | `"NOMBRE"` |
-| `"first name"` | `{ "first name": "nombre" }` | `"nombre"` |
-| `"First Name"` | `{ "First Name": "Nombre Propia" }` | `"Nombre Propia"` |
-
-### Behavior Summary
-- Stored keys remain **exactly as defined**.
-- Lowercase fallback is only used if an exact match fails.
-- Output respects the **capitalization pattern** of the input source.
-- Case rules apply only to **phrases**, not structured tokens.
+## 8️⃣ Implement LocalizedRef Translation Behavior
+- When a `LocalizedRef` is passed to `i18n.translate()`:
+  - Only the translations **defined inside the `LocalizedRef`** are considered.
+  - No registry lookups occur in the translator or root translator.
+  - The translator resolves the correct locale by:
+    - Using `options.locale`, if provided.
+    - Falling back to the active locale of the current translator.
+  - Once the locale is selected:
+    - If that locale’s value is a `PluralRef`, resolve it with `options.quantity`.
+    - If it’s a string or `TranslationRef`, translate it normally.
+  - If no matching locale exists, attempt fallback by:
+    - Stripping region codes (e.g., `es-MX` → `es`).
+    - Falling back to root locale
+- This behavior ensures inline localized definitions are self-contained and independent of global dictionaries.
 
 ---
 
-## 🧠 11. Folder Structure
-
-```
-libs/i18n/
-├── src/
-│   ├── index.ts
-│   ├── lib/
-│   │   ├── translator.ts
-│   │   ├── t.ts
-├── README.md
-└── package.json
-```
+## 9️⃣ Translation Behavior Summary
+| Input Type | Behavior |
+|-------------|-----------|
+| `string` | Returned as-is |
+| `TranslationRef` | Looked up in translator registry |
+| `PluralRef` | Returns correct plural form via `quantity` |
+| `LocalizedRef` | Resolves per-locale definitions directly; does **not** use registry |
+| Nested Refs | Resolved recursively (`LocalizedRef` → `PluralRef` → `string`) |
 
 ---
 
-## 🧠 12. Example Usage
-
-```ts
-import { i18n, Translator, t } from '@agape/i18n';
-
-i18n.define('es', 'boyfriend', 'novio');
-i18n.define('es', 'page.header.title', 'Encabezado');
-i18n.define('es', 'page.header.buttonText', 'Guardar');
-
-i18n.load('es', {
-  months: { '01': 'Enero', '02': 'Febrero' },
-  page: { header: { title: 'Encabezado' } },
-});
-
-i18n.load({
-  en: { greeting: { morning: 'Good morning' } },
-  es: { greeting: { morning: 'Buenos días' } },
-});
-
-const app = new Translator(i18n);
-const page = new Translator(app);
-
-page.translate('page.header.title', 'es'); // → 'Encabezado'
-page.translate('boyfriend', 'es');          // → 'novio'
-```
+## 🔟 Testing & Validation
+- Verify `.define()` can register `PluralRef` 
+- Verify `.translate()` correctly returns:
+  - Singular form when no `quantity` is passed.
+  - Correct plural variant when `quantity` is a number or category string.
+  - Correct localized variant when `LocalizedRef` is provided.
+  - Fallback to `"other"` when requested plural variant is undefined.
+- Verify locale fallback resolution works for region codes (e.g., `es-MX` → `es`).
+- Verify that `LocalizedRef` translation ignores registry and only uses internal locale data.
+- Ensure nested pluralized/localized combinations resolve correctly.
 
 ---
 
-## ✅ 13. The Verid™
+## ✅ Acceptance Criteria
 
-| Concern | Decision |
-|----------|-----------|
-| Phrases vs structured keys | Stored separately in `phrases` and `keys` |
-| Defining nested objects | Replaces target node |
-| Defining deeper keys | Merges at that level |
-| Locale fallback | `es-US → es → root` |
-| Hierarchical fallback | child → parent → root |
-| Missing phrase | Returns input text |
-| Missing structured key | Returns `undefined` |
-| Bulk imports | `.load()` now handles all cases |
-| Locale merging | ✅ Locales are merged when reloaded |
-| Dictionary overwrites | ✅ Keys/tokens are overwritten when redefined |
-| Casing rules | Exact match → lowercase fallback → apply case pattern |
-
+| Requirement | Description |
+|--------------|-------------|
+| PluralRef class | Exists and represents plural definitions |
+| pluralized() factory | Returns PluralRef instances |
+| LocalizedRef class | Exists and represents per-locale definitions |
+| localized() factory | Returns LocalizedRef instances |
+| i18n.define() | Accepts both PluralRef and LocalizedRef as values |
+| translate() | Refactored to accept `options` object |
+| options.locale | Optional, overrides translator locale |
+| options.quantity | Optional, accepts string or number |
+| quantity resolution | Uses locale plural rules |
+| missing plural variant | Falls back to `"other"` |
+| missing locale | Falls back to base locale or default |
+| LocalizedRef isolation | Uses only internal locale definitions, not global registry |
+| default behavior | Returns singular (`one`) form if no quantity provided |

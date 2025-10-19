@@ -1,7 +1,7 @@
 {
   "name": "@agape/i18n",
   "version": "0.0.0",
-  "description": "universal, type-safe, and hierarchical internationalization (i18n) system with locale and language fallback",
+  "description": "Universal, type-safe, and hierarchical internationalization (i18n) system with locale and language fallback",
   "main": "./cjs/index.js",
   "module": "./es2022/index.js",
   "author": {

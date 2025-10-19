@@ -1,4 +1,4 @@
-import { TranslationRef } from './types';
+import { TranslationRef } from './translation-ref';
 
 /**
  * Tagged template function for creating translation references.
@@ -10,7 +10,7 @@ import { TranslationRef } from './types';
  * 
  * @example
  * const ref = t`Email Address`;
- * // Returns: { token: 'Email Address', source: 'Email Address' }
+ * // Returns: TranslationRef { token: 'Email Address', source: 'Email Address' }
  */
 export function t(strings: TemplateStringsArray, ...values: any[]): TranslationRef {
   let token = '';
@@ -20,5 +20,5 @@ export function t(strings: TemplateStringsArray, ...values: any[]): TranslationR
       token += values[i];
     }
   }
-  return { token, source: token };
+  return new TranslationRef(token, token);
 }

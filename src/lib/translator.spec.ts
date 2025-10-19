@@ -111,7 +111,7 @@ describe('Translator', () => {
     });
 
     it('should work with TranslationRef objects', () => {
-      const ref: TranslationRef = { token: 'hello', source: 'hello' };
+      const ref = new TranslationRef('hello', 'hello');
       expect(translator.translate(ref, 'en')).toBe('Hello');
     });
 
@@ -191,18 +191,33 @@ describe('Translator', () => {
 describe('t tagged template', () => {
   it('should create TranslationRef from simple string', () => {
     const ref = t`hello`;
-    expect(ref).toEqual({ token: 'hello', source: 'hello' });
+    expect(ref).toBeInstanceOf(TranslationRef);
+    expect(ref.token).toBe('hello');
+    expect(ref.source).toBe('hello');
   });
 
   it('should create TranslationRef from multi-word string', () => {
     const ref = t`Email Address`;
-    expect(ref).toEqual({ token: 'Email Address', source: 'Email Address' });
+    expect(ref).toBeInstanceOf(TranslationRef);
+    expect(ref.token).toBe('Email Address');
+    expect(ref.source).toBe('Email Address');
   });
 
   it('should work with interpolated values', () => {
     const name = 'World';
     const ref = t`Hello ${name}`;
-    expect(ref).toEqual({ token: 'Hello World', source: 'Hello World' });
+    expect(ref).toBeInstanceOf(TranslationRef);
+    expect(ref.token).toBe('Hello World');
+    expect(ref.source).toBe('Hello World');
+  });
+
+  it('should support instanceof checks', () => {
+    const ref = t`test`;
+    expect(ref instanceof TranslationRef).toBe(true);
+    
+    // Test that it's not just any object
+    const plainObj = { token: 'test', source: 'test' };
+    expect(plainObj instanceof TranslationRef).toBe(false);
   });
 });
 

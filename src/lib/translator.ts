@@ -1,7 +1,9 @@
-import { TranslationRef, LocaleData } from './types';
-import { detectCasePattern, applyCasePattern } from './case-utils';
-import { isStructuredKey, getNestedValue, setNestedValue } from './key-utils';
-import { getLocaleChain, normalizeLocale } from './locale-utils';
+import { TranslationRef } from './translation-ref';
+import { LocaleData } from './types';
+import { detectCasePattern, applyCasePattern } from './private/case-utils';
+import { isStructuredKey, getNestedValue, setNestedValue } from './private/key-utils';
+import { getLocaleChain, normalizeLocale } from './private/locale-utils';
+import { getLocale } from '@agape/locale';
 
 /**
  * A hierarchical translator that manages translations with locale fallback
@@ -13,7 +15,7 @@ export class Translator {
 
   /**
    * Creates a new translator instance.
-   * 
+   *
    * @param parent - Optional parent translator. If undefined, uses global root translator.
    *                 If null, creates an isolated translator with no parent.
    */
@@ -23,7 +25,7 @@ export class Translator {
 
   /**
    * Defines a translation for a specific locale and token.
-   * 
+   *
    * @param locale - The locale to define the translation for
    * @param token - The token (phrase or structured key) to translate
    * @param value - The translation value
@@ -48,7 +50,7 @@ export class Translator {
 
   /**
    * Loads translations for a single locale.
-   * 
+   *
    * @param locale - The locale to load translations for
    * @param data - The translation data
    */
@@ -56,7 +58,7 @@ export class Translator {
 
   /**
    * Loads translations for multiple locales.
-   * 
+   *
    * @param data - Multi-locale translation data
    */
   load(data: Record<string, Record<string, unknown>>): void;
@@ -66,14 +68,14 @@ export class Translator {
       // Single locale form
       const locale = localeOrData;
       const localeData = data;
-      
+
       for (const [token, value] of Object.entries(localeData || {})) {
         this.define(locale, token, value);
       }
     } else {
       // Multi-locale form
       const multiLocaleData = localeOrData as Record<string, Record<string, unknown>>;
-      
+
       for (const [locale, localeData] of Object.entries(multiLocaleData)) {
         for (const [token, value] of Object.entries(localeData)) {
           this.define(locale, token, value);
@@ -84,14 +86,14 @@ export class Translator {
 
   /**
    * Translates a token to the specified locale.
-   * 
+   *
    * @param token - The token to translate (string or TranslationRef)
    * @param locale - Optional locale. If not provided, uses current locale
    * @returns The translated string, or undefined for missing structured keys
    */
   translate(token: string | TranslationRef, locale?: string): string | undefined {
     const tokenString = typeof token === 'string' ? token : token.token;
-    const normalizedLocale = normalizeLocale(locale);
+    const normalizedLocale = locale ?? getLocale();
     const localeChain = getLocaleChain(normalizedLocale);
 
     // Try each locale in the fallback chain
@@ -108,7 +110,7 @@ export class Translator {
 
   /**
    * Translates a token within a specific locale, including parent chain lookup.
-   * 
+   *
    * @param token - The token to translate
    * @param locale - The locale to search in
    * @returns The translated string, or undefined if not found
@@ -136,7 +138,7 @@ export class Translator {
 
   /**
    * Translates a phrase token, handling case-sensitive and lowercase fallback.
-   * 
+   *
    * @param token - The phrase token
    * @param locale - The locale to search in
    * @returns The translated phrase, or undefined if not found
@@ -157,10 +159,10 @@ export class Translator {
     const lowercaseToken = token.toLowerCase();
     const lowercaseTranslation = localeData.phrases.get(lowercaseToken);
     if (lowercaseTranslation !== undefined) {
-      const translatedText = typeof lowercaseTranslation === 'function' 
-        ? lowercaseTranslation() 
+      const translatedText = typeof lowercaseTranslation === 'function'
+        ? lowercaseTranslation()
         : lowercaseTranslation;
-      
+
       // Apply the case pattern from the original token
       const casePattern = detectCasePattern(token);
       return applyCasePattern(translatedText, casePattern);
@@ -171,7 +173,7 @@ export class Translator {
 
   /**
    * Translates a structured key token.
-   * 
+   *
    * @param token - The structured key token
    * @param locale - The locale to search in
    * @returns The translated value, or undefined if not found
@@ -192,7 +194,7 @@ export class Translator {
 
   /**
    * Gets or creates locale data for a specific locale.
-   * 
+   *
    * @param locale - The locale to get/create data for
    * @returns The locale data
    */

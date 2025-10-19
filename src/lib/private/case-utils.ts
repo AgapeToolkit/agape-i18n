@@ -1,4 +1,4 @@
-import { CasePattern } from './types';
+import { CasePattern } from '../types';
 
 /**
  * Detects the case pattern of a given text string.
@@ -15,8 +15,11 @@ export function detectCasePattern(text: string): CasePattern {
     return 'uppercase';
   }
   
-  // Check for title case (first letter capitalized, rest lowercase)
-  const titleCase = text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
+  // Check for title case (each word starts with capital letter)
+  const words = text.split(' ');
+  const titleCase = words.map(word => 
+    word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+  ).join(' ');
   if (text === titleCase) {
     return 'titlecase';
   }
@@ -38,7 +41,9 @@ export function applyCasePattern(text: string, pattern: CasePattern): string {
     case 'uppercase':
       return text.toUpperCase();
     case 'titlecase':
-      return text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
+      return text.split(' ').map(word => 
+        word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+      ).join(' ');
     case 'mixed':
       // For mixed case, we can't reliably transform, so return as-is
       return text;

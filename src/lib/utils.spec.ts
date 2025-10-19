@@ -1,6 +1,6 @@
-import { detectCasePattern, applyCasePattern } from './case-utils';
-import { isStructuredKey, getNestedValue, setNestedValue } from './key-utils';
-import { getLocaleChain, normalizeLocale } from './locale-utils';
+import { detectCasePattern, applyCasePattern } from './private/case-utils';
+import { isStructuredKey, getNestedValue, setNestedValue } from './private/key-utils';
+import { getLocaleChain, normalizeLocale } from './private/locale-utils';
 
 describe('case-utils', () => {
   describe('detectCasePattern', () => {
@@ -16,7 +16,7 @@ describe('case-utils', () => {
 
     it('should detect titlecase', () => {
       expect(detectCasePattern('Hello')).toBe('titlecase');
-      expect(detectCasePattern('First Name')).toBe('mixed');
+      expect(detectCasePattern('First Name')).toBe('titlecase');
     });
 
     it('should detect mixed case', () => {
@@ -38,7 +38,7 @@ describe('case-utils', () => {
 
     it('should apply titlecase pattern', () => {
       expect(applyCasePattern('hello', 'titlecase')).toBe('Hello');
-      expect(applyCasePattern('FIRST NAME', 'titlecase')).toBe('First name');
+      expect(applyCasePattern('FIRST NAME', 'titlecase')).toBe('First Name');
     });
 
     it('should preserve mixed case', () => {
