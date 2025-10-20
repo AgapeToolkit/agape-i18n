@@ -9,7 +9,7 @@ A universal, type-safe, and hierarchical internationalization (i18n) system with
 - **Case-Sensitive Matching**: Exact case matching with intelligent lowercase fallback and case pattern preservation
 - **Dual Namespace System**: Separate storage for phrases (flat strings) and structured keys (nested objects)
 - **Pluralization Support**: CLDR-compliant plural forms with quantity-based translation resolution
-- **Inline Localization**: Per-locale translation definitions for self-contained localized content
+- **Inline i18n**: Per-locale translation definitions for self-contained localized content
 - **Type-Safe**: Full TypeScript support with `TranslationRef`, `PluralRef`, and `LocalizedRef` classes for runtime instanceof checks
 - **Declarative & Programmatic APIs**: Both tagged template (`t\`...\``) and function-based (`translate()`) interfaces
 - **Dynamic Values**: Support for function-based translations that resolve at runtime
@@ -46,7 +46,7 @@ i18n.define('en', 'user', userRef);
 console.log(i18n.translate('user', { quantity: 1 }));  // "user"
 console.log(i18n.translate('user', { quantity: 5 }));  // "users"
 
-// Inline localization
+// Inline i18n
 const localizedRef = localized({
   en: 'user',
   es: 'usuario',
@@ -143,14 +143,14 @@ i18n.translate('user', { locale: 'en', quantity: 1 });  // "user"
 i18n.translate('user', { locale: 'ru', quantity: 2 }); // "пользователя"
 ```
 
-### Inline Localization
+### Inline i18n
 
 Create self-contained localized content that doesn't require global registry:
 
 ```typescript
 import { localized } from '@agape/i18n';
 
-// Simple localization
+// Simple i18n
 const userRef = localized({
   en: 'user',
   es: 'usuario', 
@@ -317,7 +317,7 @@ console.log(ref instanceof PluralRef);               // true
 
 ### LocalizedRef Class
 
-A class representing per-locale translation definitions for inline localization.
+A class representing per-locale translation definitions for inline i18n.
 
 ```typescript
 class LocalizedRef {
@@ -435,9 +435,9 @@ i18n.define('en', 'current-time', () => new Date().toLocaleTimeString());
 i18n.translate('current-time', { locale: 'en' });                // "2:30:45 PM"
 ```
 
-### Nested Pluralization and Localization
+### Nested Pluralization and i18n
 
-Combine pluralization and localization for complex scenarios:
+Combine pluralization and i18n for complex scenarios:
 
 ```typescript
 // Nested: LocalizedRef containing PluralRef
