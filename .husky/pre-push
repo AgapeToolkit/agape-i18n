@@ -1,0 +1,2 @@
+npx nx lint i18n
+npx nx test i18n --no-watch --ci
