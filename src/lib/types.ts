@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { PluralRef } from './plural-ref';
+
 /**
  * CLDR plural categories for quantity-based translations.
  */
@@ -36,3 +39,6 @@ export interface LocaleData {
   phrases: Map<string, string | (() => string) | any>; // any to avoid circular import
   keys: Record<string, unknown>;
 }
+
+export type TranslationFunc = (vars?: Record<string, any>) => string
+export type TranslationValue = string | PluralRef | TranslationFunc;
