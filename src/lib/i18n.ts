@@ -1,3 +1,3 @@
+import { Translator } from './translator';
 
-
-export const i18n = 'I18N';
+export const i18n = new Translator(null);
