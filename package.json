@@ -1,0 +1,40 @@
+{
+  "name": "@agape/i18n",
+  "version": "0.0.0",
+  "description": "Internationalization utilities including locales, translated names for weekdays, languages, units, and other locale-specific data",
+  "main": "./cjs/index.js",
+  "module": "./es2022/index.js",
+  "author": {
+    "name": "Maverik Minett",
+    "email": "maverik.minett@gmail.com"
+  },
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "homepage": "https://agape.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AgapeToolkit/AgapeToolkit"
+  },
+  "keywords": [
+    "agape",
+    "i18n",
+    "localization",
+    "internationalization",
+    "locales",
+    "i18n",
+    "locale"
+  ],
+  "exports": {
+    "./package.json": {
+      "default": "./package.json"
+    },
+    ".": {
+      "node": "./cjs/index.js",
+      "default": "./es2022/index.js",
+      "require": "./cjs/index.js",
+      "import": "./es2022/index.js"
+    }
+  }
+}
